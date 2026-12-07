@@ -1,8 +1,9 @@
-# Export transparent materials to GLB
+<a id="export-transparent-materials-to-glb"></a>
+# 将透明材质导出为 GLB
 
-Use two white spheres and two opaque marker bars to compare alpha blending with light transmission. The spheres have the same geometry and roughness. The bars sit behind them in Forma's front view, so their colors and the gap between them show where the background contributes to the image.
+使用两个白色球体和两个不透明的标记条，对比 alpha 混合与光线透射。两个球体具有相同的几何形状和粗糙度。标记条位于它们在 Forma 正视图中的后方，因此标记条的颜色以及它们之间的间隙，可以显示背景对图像的贡献位置。
 
-From the repository root, run the bundled WASM CLI with Node.js.
+在仓库根目录下，使用 Node.js 运行内置的 WASM CLI。
 
 ```sh
 node bin/forma.mjs eval --strict --scene --out transparency.glb \
@@ -21,9 +22,10 @@ lower_marker = box(5.2, 0.25, 0.95, at=(0, 1.5, -0.5))
 FORMA
 ```
 
-## Check the exported materials
+<a id="check-the-exported-materials"></a>
+## 检查导出的材质
 
-Read the GLB's JSON chunk with Python 3.
+使用 Python 3 读取 GLB 的 JSON 块。
 
 ```sh
 python3 - <<'PY'
@@ -42,19 +44,20 @@ print("extensionsUsed", gltf.get("extensionsUsed", []))
 PY
 ```
 
-| Sphere | Base color alpha | `alphaMode` in the file | `KHR_materials_transmission` |
+| 球体 | 基础颜色 alpha | 文件中的 `alphaMode` | `KHR_materials_transmission` |
 | --- | ---: | --- | --- |
-| Left, `alpha_only` | 0.25 | `BLEND` | Absent from the material |
-| Right, `transmission_only` | 1 | Omitted, so glTF uses `OPAQUE` | `transmissionFactor` is approximately 0.6 |
+| 左侧，`alpha_only` | 0.25 | `BLEND` | 材质中不存在该扩展 |
+| 右侧，`transmission_only` | 1 | 省略该字段，因此 glTF 使用 `OPAQUE` | `transmissionFactor` 约为 0.6 |
 
-The GLB lists `KHR_materials_transmission` in `extensionsUsed`. For the right sphere, `OPAQUE` describes alpha coverage. A viewer that implements the transmission extension can still show light passing through the surface.
+GLB 在 `extensionsUsed` 中列出了 `KHR_materials_transmission`。对于右侧球体，`OPAQUE` 描述的是 alpha 覆盖方式。若查看器实现了透射扩展，仍可显示光线穿过表面的效果。
 
-## Compare the previews
+<a id="compare-the-previews"></a>
+## 对比预览效果
 
-Open `transparency-front.png` to see Forma's software preview. The marker colors and the horizontal gap are visible through both spheres. Forma previews transmission-only materials using an alpha-blend approximation.
+打开 `transparency-front.png` 查看 Forma 的软件预览。标记条的颜色以及水平间隙在两个球体中都清晰可见。Forma 使用 alpha 混合近似来预览仅含透射的材质。
 
-Open the same `transparency.glb` in the [Khronos glTF Sample Viewer](https://github.khronos.org/glTF-Sample-Viewer-Release/) using a WebGL 2 browser. Face the marker bars with the teal bar above the orange bar and the spheres in front.
+使用支持 WebGL 2 的浏览器，在 [Khronos glTF Sample Viewer](https://github.khronos.org/glTF-Sample-Viewer-Release/) 中打开同一个 `transparency.glb`。让标记条正对观察者，青绿色条位于橙色条上方，球体位于前方。
 
-In the tested [Khronos Viewer build](https://github.com/KhronosGroup/glTF-Sample-Viewer-Release/commit/76cf7976126b9a42a88d6e9c77cec22f2a288a03), the marker colors were visible through both spheres with the default environment and a straight-on camera. The divider stayed sharper through the alpha sphere and appeared softer through the transmission sphere. Forma's front preview kept the divider distinct through both.
+在测试所用的 [Khronos 查看器版本](https://github.com/KhronosGroup/glTF-Sample-Viewer-Release/commit/76cf7976126b9a42a88d6e9c77cec22f2a288a03)中，使用默认环境和正对镜头的相机时，两个球体中都能看到标记条的颜色。分隔线在 alpha 球体中保持较清晰，在透射球体中显得较柔和。Forma 的正视预览则使分隔线在两个球体中都保持清晰。
 
-These materials describe mesh surfaces. Alpha blends surface coverage, and `KHR_materials_transmission` describes light passing through a thin surface. Volumetric steam needs a renderer that can model scattering through a volume. [Khronos transmission extension](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_transmission/README.md)
+这些材质描述的是网格表面。alpha 混合描述的是表面覆盖率，而 `KHR_materials_transmission` 描述的是光线穿过薄表面的情况。体积型蒸汽需要能够模拟体积内散射的渲染器。[Khronos 透射扩展](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_transmission/README.md)

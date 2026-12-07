@@ -1,65 +1,70 @@
-# How to deploy Forma (HTTP, Docker, Cloud, and Sandboxes)
+<a id="how-to-deploy-forma-http-docker-cloud-and-sandboxes"></a>
+# 如何部署 Forma（HTTP、Docker、云端与沙箱）
 
-Use this guide to run Forma as a headless HTTP microservice (`forma-server`), deploy the `FROM scratch` container to cloud providers (AWS, Cloudflare Containers, Google Cloud Run, Fly.io), or package static Linux `musl` binaries for AWS Lambda and air-gapped sandboxes.
+本指南介绍如何将 Forma 作为无头 HTTP 微服务（`forma-server`）运行，如何将 `FROM scratch` 容器部署到云服务商（AWS、Cloudflare Containers、Google Cloud Run、Fly.io），或如何为 AWS Lambda 和离线沙箱打包静态 Linux `musl` 二进制文件。
 
-`forma-server` is excluded from Cargo's `default-members` so core CLI/MCP builds stay minimal. It disables host filesystem access (`allow_fs_import = false`), caps script size (`max_statements = 1024`), enforces a `16 MiB` body limit, and processes jobs across a bounded worker pool.
+`forma-server` 不纳入 Cargo 的 `default-members`，以保持核心 CLI/MCP 构建的精简。它禁用了宿主机文件系统访问（`allow_fs_import = false`），限制脚本大小（`max_statements = 1024`），强制执行 `16 MiB` 的请求体上限，并通过有界工作线程池处理任务。
 
-## Option A: Build and run `forma-server` natively with Cargo
+<a id="option-a-build-and-run-forma-server-natively-with-cargo"></a>
+## 方案 A：使用 Cargo 原生构建并运行 `forma-server`
 
-Build with `--profile static-release` (full LTO, single codegen unit, stripped symbols) or `--release`:
+使用 `--profile static-release`（完整 LTO、单一代码生成单元、去除符号）或 `--release` 进行构建：
 
 ```bash
 cargo build --profile static-release -p forma-server
 ./target/static-release/forma-server --bind 127.0.0.1:8080 --workers 4
 ```
 
-You can also configure bind address and worker count through environment variables:
+你也可以通过环境变量配置绑定地址和工作线程数：
 
 ```bash
 FORMA_BIND=0.0.0.0:8080 FORMA_WORKERS=4 ./target/static-release/forma-server
 ```
 
-Verify the server is live:
+验证服务器是否正常运行：
 
 ```bash
 curl -s http://127.0.0.1:8080/health
 ```
 
-Expected response:
+预期响应：
 
 ```json
 {"status":"ok","version":"0.4.5","workers":4}
 ```
 
-## Option B: Deploy the `FROM scratch` Docker image (AWS, Cloudflare, Cloud Run, Fly.io)
+<a id="option-b-deploy-the-from-scratch-docker-image-aws-cloudflare-cloud-run-flyio"></a>
+## 方案 B：部署 `FROM scratch` Docker 镜像（AWS、Cloudflare、Cloud Run、Fly.io）
 
-The repository [`Dockerfile`](../../Dockerfile) builds static `musl` binaries (`forma-server` and `forma` using `--profile static-release`) and copies them into `FROM scratch` (`< 5 MB` final image) with `FORMA_BIND=0.0.0.0:8080` and port `8080` exposed:
+仓库中的 [`Dockerfile`](../../Dockerfile) 会构建静态 `musl` 二进制文件（使用 `--profile static-release` 构建 `forma-server` 和 `forma`），并将其复制到 `FROM scratch` 镜像中（最终镜像 `< 5 MB`），同时设置 `FORMA_BIND=0.0.0.0:8080` 并暴露端口 `8080`：
 
 ```bash
 docker build -t forma-server:0.4.5 .
 docker run --rm -p 8080:8080 -e FORMA_WORKERS=4 forma-server:0.4.5
 ```
 
-Because the container requires zero GPU and ~15 MB RAM, it deploys directly to **AWS ECS/Fargate/App Runner**, **Cloudflare Containers**, **Google Cloud Run**, **Azure Container Apps**, **Fly.io**, **Railway**, and **Render**.
+由于该容器不需要 GPU，内存占用约 15 MB，因此可直接部署到 **AWS ECS/Fargate/App Runner**、**Cloudflare Containers**、**Google Cloud Run**、**Azure Container Apps**、**Fly.io**、**Railway** 和 **Render**。
 
-## Option C: Static Linux binaries & offline sandboxes (AWS Lambda, ChatGPT VM)
+<a id="option-c-static-linux-binaries--offline-sandboxes-aws-lambda-chatgpt-vm"></a>
+## 方案 C：静态 Linux 二进制文件与离线沙箱（AWS Lambda、ChatGPT 虚拟机）
 
-GitHub Releases (`.github/workflows/server-release.yml`) publish static `+crt-static` Linux `musl` binaries for both **`x86_64`** and **`aarch64`** (AWS Lambda Graviton):
+GitHub Releases（`.github/workflows/server-release.yml`）会为 **`x86_64`** 和 **`aarch64`**（AWS Lambda Graviton）发布静态链接（`+crt-static`）的 Linux `musl` 二进制文件：
 
-- `forma-linux-{x86_64,aarch64}-musl.tar.gz` — standalone `forma` CLI
-- `forma-server-linux-{x86_64,aarch64}-musl.tar.gz` — standalone `forma-server` HTTP worker
-- `forma-sandbox-linux-{x86_64,aarch64}.zip` — single-file offline kit (`forma` + [`sandbox/forma.py`](../../sandbox/forma.py) + `SKILL.md`)
+- `forma-linux-{x86_64,aarch64}-musl.tar.gz` —— 独立的 `forma` CLI
+- `forma-server-linux-{x86_64,aarch64}-musl.tar.gz` —— 独立的 `forma-server` HTTP 工作进程
+- `forma-sandbox-linux-{x86_64,aarch64}.zip` —— 单文件离线套件（`forma` + [`sandbox/forma.py`](../../sandbox/forma.py) + `SKILL.md`）
 
-For **AWS Lambda**:
-- *Node.js runtime:* `npm install forma-3d` (architecture-independent WASM, fits a 128 MB Lambda).
-- *Python runtime:* bundle `forma-sandbox-linux-{x86_64,aarch64}.zip` (or place `forma` in a Lambda Layer at `/opt/bin/forma`) and `import forma`.
-- *Container / Custom runtime:* deploy `Dockerfile` with AWS Lambda Web Adapter (`AWS_LWA_PORT=8080`).
+对于 **AWS Lambda**：
+- *Node.js 运行时：* `npm install forma-3d`（与架构无关的 WASM，可在 128 MB 的 Lambda 中运行）。
+- *Python 运行时：* 打包 `forma-sandbox-linux-{x86_64,aarch64}.zip`（或将 `forma` 放入路径为 `/opt/bin/forma` 的 Lambda Layer 中），然后 `import forma`。
+- *容器 / 自定义运行时：* 使用 AWS Lambda Web Adapter（`AWS_LWA_PORT=8080`）部署 `Dockerfile`。
 
-For **agent VMs (`boat.dev`, Modal, E2B, Daytona, Colab)**: run `npx -y forma-3d`, `cargo build --release`, or the static `musl` tarball directly.
+对于**智能体虚拟机（`boat.dev`、Modal、E2B、Daytona、Colab）**：直接运行 `npx -y forma-3d`、`cargo build --release`，或使用静态 `musl` 压缩包。
 
-## Evaluate a script and receive a binary mesh or render
+<a id="evaluate-a-script-and-receive-a-binary-mesh-or-render"></a>
+## 求值脚本并接收二进制网格或渲染结果
 
-Send `POST /v1/eval` with `format` set to `"glb"`, `"obj"`, `"stl"`, `"3mf"`, `"step"`, `"png"`, or `"svg"` to receive binary output plus `X-Forma-*` invariant headers:
+发送 `POST /v1/eval` 请求，并将 `format` 设为 `"glb"`、`"obj"`、`"stl"`、`"3mf"`、`"step"`、`"png"` 或 `"svg"`，即可获得二进制输出以及 `X-Forma-*` 不变量响应头：
 
 ```bash
 curl -sS -D - http://127.0.0.1:8080/v1/eval \
@@ -73,18 +78,19 @@ curl -sS -D - http://127.0.0.1:8080/v1/eval \
   -o bracket.glb
 ```
 
-Inspect the response headers for geometry telemetry:
+检查响应头中的几何遥测数据：
 
-- `X-Forma-Exec-Ms`: server-side execution time in milliseconds.
-- `X-Forma-Watertight`: `true` or `false`.
-- `X-Forma-NonManifold`: count of non-manifold edges.
-- `X-Forma-Verts` / `X-Forma-Faces`: output vertex and face counts.
+- `X-Forma-Exec-Ms`：服务端执行时间（毫秒）。
+- `X-Forma-Watertight`：`true` 或 `false`，表示是否水密。
+- `X-Forma-NonManifold`：非流形边的数量。
+- `X-Forma-Verts` / `X-Forma-Faces`：输出的顶点数与面数。
 
-Set `"format": "json"` (the default) when you want `ok`, `elapsed_ms`, `text`, `parts`, `diff`, and `warnings`, or `"format": "text"` for plain-text observations.
+若需要 `ok`、`elapsed_ms`、`text`、`parts`、`diff` 和 `warnings`，请设置 `"format": "json"`（默认值）；若需要纯文本观测结果，则设置 `"format": "text"`。
 
-## Pass external meshes safely without host disk access
+<a id="pass-external-meshes-safely-without-host-disk-access"></a>
+## 在无宿主机磁盘访问的情况下安全传入外部网格
 
-Because `forma-server` sets `allow_fs_import = false`, `load("...")` only reads keys supplied in the request's `assets` base64 map:
+由于 `forma-server` 设置了 `allow_fs_import = false`，`load("...")` 只能读取请求中 `assets` base64 映射所提供的键：
 
 ```bash
 MESH_B64=$(base64 < input.glb | tr -d '\n')
@@ -98,7 +104,7 @@ curl -sS http://127.0.0.1:8080/v1/eval \
   -o lod.glb
 ```
 
-For single-asset cleanup without writing a script, call `POST /v1/process`:
+若无需编写脚本即可清理单个资产，请调用 `POST /v1/process`：
 
 ```bash
 curl -sS http://127.0.0.1:8080/v1/process \
@@ -114,14 +120,16 @@ curl -sS http://127.0.0.1:8080/v1/process \
   -o cleaned.glb
 ```
 
-## Handle concurrency and backpressure in production
+<a id="handle-concurrency-and-backpressure-in-production"></a>
+## 在生产环境中处理并发与背压
 
-- Worker count defaults to `available_parallelism().clamp(1, 8)` and can be tuned up to `64` via `--workers` or `FORMA_WORKERS`.
-- The request queue is bounded to `workers * 8` pending jobs. When saturated, `forma-server` immediately returns `503 Service Unavailable` with JSON error `"worker queue saturated"` so an upstream load balancer can shed load or retry.
-- Do not send `Transfer-Encoding: chunked` requests; `forma-server` requires `Content-Length` and returns `501 Not Implemented` for chunked bodies.
-- Place `forma-server` behind a TLS-terminating reverse proxy (such as Caddy, nginx, or Envoy) when exposing it beyond loopback.
+- 工作线程数默认为 `available_parallelism().clamp(1, 8)`，可通过 `--workers` 或 `FORMA_WORKERS` 调高至 `64`。
+- 请求队列上限为 `workers * 8` 个待处理任务。队列饱和时，`forma-server` 会立即返回 `503 Service Unavailable`，并附带 JSON 错误 `"worker queue saturated"`，以便上游负载均衡器卸载流量或重试。
+- 请勿发送 `Transfer-Encoding: chunked` 请求；`forma-server` 要求提供 `Content-Length`，对分块请求体返回 `501 Not Implemented`。
+- 若需将 `forma-server` 暴露到回环地址之外，请将其置于终止 TLS 的反向代理（如 Caddy、nginx 或 Envoy）之后。
 
-## Related references
+<a id="related-references"></a>
+## 相关参考
 
-- [Reference: MCP, JS/TS, and HTTP APIs](../reference/apis.md)
-- [Explanation: Architecture](../explanation/architecture.md)
+- [参考：MCP、JS/TS 与 HTTP API](../reference/apis.md)
+- [说明：架构](../explanation/architecture.md)

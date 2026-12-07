@@ -1,27 +1,30 @@
-# `forma-cad` — Opt-In Pure-Rust CAD, STEP/NURBS, CNC DFM & Spatial Probing Plugin
+<a id="forma-cad--opt-in-pure-rust-cad-stepnurbs-cnc-dfm--spatial-probing-plugin"></a>
+# `forma-cad` — 可选的纯 Rust CAD、STEP/NURBS、CNC DFM 与空间探测插件
 
-`forma-cad` is an optional companion crate, CLI binary, and stdio MCP server for [Forma](../../README.md) (mirroring [`forma-print`](../forma-print/README.md)). It stays **out of `workspace.default-members`**, so core `forma`, `forma-mcp`, and `forma.wasm` keep zero extra binary weight or token overhead unless you opt in.
+`forma-cad` 是 [Forma](../../README.md) 的可选配套 crate、CLI 二进制程序和 stdio MCP 服务器（与 [`forma-print`](../forma-print/README.md) 对应）。它**不在 `workspace.default-members` 中**，因此除非你主动启用，核心 `forma`、`forma-mcp` 和 `forma.wasm` 不会增加任何二进制体积或 token 开销。
 
-Core analytic B-Rep STEP AP214 **export** remains built into `forma-core` (`forma eval --out part.step`). `forma-cad` layers the deeper mechanical engineering & interactive CAD workflows on top:
+核心的解析式 B-Rep STEP AP214 **导出**仍内置于 `forma-core`（`forma eval --out part.step`）。`forma-cad` 在其之上叠加了更深入的机械工程与交互式 CAD 工作流：
 
-| Module | Capability |
+| 模块 | 功能 |
 |---|---|
-| `step_import` | Pure-Rust ISO 10303-21 STEP AP203/AP214/AP242 parser, inspector, and analytic importer (`PLANE`, `CYLINDRICAL_SURFACE`, `CONICAL_SURFACE`, `SPHERICAL_SURFACE`, `TOROIDAL_SURFACE`, `B_SPLINE_SURFACE_WITH_KNOTS`, `NEXT_ASSEMBLY_USAGE_OCCURRENCE` trees, and AP214 `COLOUR_RGB` materials), preserving `forma_core::AnalyticSurface` tags on imported faces. |
-| `nurbs` | Rational tensor-product NURBS surface evaluation (Cox-de Boor Algorithm A2.3 basis & first partials), Coons patches, clamped-uniform constructors, and quad/triangle tessellation. |
-| `cnc_dfm` | 6 deterministic subtractive CNC machinability checks powered by `forma-core`'s exact `AnalyticSurface` & feature extraction: `watertight_solid`, `bore_depth_ratio`, `internal_corner_radius`, `thin_wall_chatter`, `standard_drill_size`, and `setup_accessibility` (`3axis`/`5axis`/`lathe`, `alu6061`/`steel304`/`brass360`/`delrin`). |
-| `fits` | ISO 286-1/2 hole/shaft tolerance & clearance/transition/interference fit calculator (`1..500 mm`, `IT5..IT11`) plus built-in ISO metric fastener hardware table (`M2`..`M12` clearance holes, tap drills, SHCS counterbores, and hex nut pockets). |
-| `params` | Bidirectional parametric schema extraction for `.forma` scripts (turns top-level scalar declarations + optional `# [min..max, step=s] unit: Label` comments into slider specs, bounded override evaluation, and variant drift diffs). |
-| `spatial` | Point-at-the-part analytic surface probing (`Plane`, `Cylinder` bore/boss diameter & axis, `Cone`, `Sphere`, `Torus`) and persistent Named Spot anchor verification (`on_surface` / `drifted` / `detached`) across parametric rebuilds. |
+| `step_import` | 纯 Rust 的 ISO 10303-21 STEP AP203/AP214/AP242 解析器、检查器和解析式导入器（`PLANE`、`CYLINDRICAL_SURFACE`、`CONICAL_SURFACE`、`SPHERICAL_SURFACE`、`TOROIDAL_SURFACE`、`B_SPLINE_SURFACE_WITH_KNOTS`、`NEXT_ASSEMBLY_USAGE_OCCURRENCE` 树，以及 AP214 `COLOUR_RGB` 材质），并在导入的面上保留 `forma_core::AnalyticSurface` 标签。 |
+| `nurbs` | 有理张量积 NURBS 曲面求值（Cox-de Boor 算法 A2.3 基函数及一阶偏导）、Coons 曲面、钳制均匀构造器，以及四边形/三角形细分。 |
+| `cnc_dfm` | 6 项基于确定性规则的减材 CNC 可加工性检查，依托 `forma-core` 精确的 `AnalyticSurface` 与特征提取：`watertight_solid`、`bore_depth_ratio`、`internal_corner_radius`、`thin_wall_chatter`、`standard_drill_size`，以及 `setup_accessibility`（`3axis`/`5axis`/`lathe`，`alu6061`/`steel304`/`brass360`/`delrin`）。 |
+| `fits` | ISO 286-1/2 孔轴公差与间隙/过渡/过盈配合计算器（`1..500 mm`，`IT5..IT11`），以及内置的 ISO 公制紧固件五金表（`M2`..`M12` 通孔、攻丝底孔、SHCS 沉孔和六角螺母槽）。 |
+| `params` | 为 `.forma` 脚本提取双向参数化 schema（将顶层标量声明及可选的 `# [min..max, step=s] unit: Label` 注释转换为滑块规格，支持有界覆盖求值和变体漂移对比）。 |
+| `spatial` | 对零件上某点进行解析曲面探测（`Plane`、`Cylinder` 孔/凸台直径与轴线、`Cone`、`Sphere`、`Torus`），以及跨参数化重建的持久命名 Spot 锚点验证（`on_surface` / `drifted` / `detached`）。 |
 
 ---
 
-## Build & Run
+<a id="build--run"></a>
+## 构建与运行
 
 ```bash
 cargo build --release -p forma-cad
 ```
 
-### CLI Examples
+<a id="cli-examples"></a>
+### CLI 示例
 
 ```bash
 # Inspect an external or Forma-exported STEP assembly without tessellating
@@ -45,9 +48,10 @@ forma-cad params flange.forma --set width=80 --set bore_r=10 --out flange_v2.ste
 forma-cad probe bracket.forma --point 7.9,0,0 --json
 ```
 
-### Opt-In MCP Server (`forma-cad --mcp`)
+<a id="opt-in-mcp-server-forma-cad---mcp"></a>
+### 可选 MCP 服务器（`forma-cad --mcp`）
 
-Add alongside `forma-mcp` when doing mechanical CAD / STEP import / CNC DFM work:
+在进行机械 CAD / STEP 导入 / CNC DFM 工作时，与 `forma-mcp` 一起添加：
 
 ```json
 {
@@ -60,4 +64,4 @@ Add alongside `forma-mcp` when doing mechanical CAD / STEP import / CNC DFM work
 }
 ```
 
-Exposes 6 focused tools: `cad_inspect_step`, `cad_import_step`, `cad_cnc_check`, `cad_iso_fit`, `cad_params`, and `cad_probe`.
+提供 6 个专注的工具：`cad_inspect_step`、`cad_import_step`、`cad_cnc_check`、`cad_iso_fit`、`cad_params` 和 `cad_probe`。

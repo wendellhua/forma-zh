@@ -1,135 +1,151 @@
-# `forma-ue`: Optional Unreal Engine 5.4–5.6 & OpenUSD Addon Specification
+<a id="forma-ue-optional-unreal-engine-5456--openusd-addon-specification"></a>
+# `forma-ue`：可选的 Unreal Engine 5.4–5.6 与 OpenUSD 插件规范
 
-- **Status:** Approved Technical Spec — Implementation Tracked in [#87](https://github.com/wrong-nebula/forma/issues/87)
-- **Target Crate:** `crates/forma-ue` (opt-in workspace member, excluded from `default-members`)
-- **Core Impact:** `0 bytes` on core `forma` / `forma.wasm`, `0 tokens` on core `forma-mcp`, `0` new external crates
-- **Default Profile:** `classic` (universal UE 5.4–5.6 compatibility: LOD chain + lightmap UV1 + collision + tangents), with `--profile nanite` and `--profile mobile`
-- **Tracks:** [Milestone #3](https://github.com/wrong-nebula/forma/milestone/3) · Proposal [#87](https://github.com/wrong-nebula/forma/issues/87) · Bridges [#65](https://github.com/wrong-nebula/forma/issues/65) (`COLOR_0`), [#67](https://github.com/wrong-nebula/forma/issues/67) (`box_uv`), [#68](https://github.com/wrong-nebula/forma/issues/68) (non-boolean merge & hierarchies)
+- **状态：** 已批准的技术规范 — 实现跟踪见 [#87](https://github.com/wrong-nebula/forma/issues/87)
+- **目标 crate：** `crates/forma-ue`（按需启用的工作区成员，已从 `default-members` 中排除）
+- **对核心的影响：** 对核心 `forma` / `forma.wasm` 为 `0 bytes`，对核心 `forma-mcp` 为 `0 tokens`，新增外部 crate 为 `0` 个
+- **默认配置：** `classic`（通用的 UE 5.4–5.6 兼容配置：LOD 链 + 光照图 UV1 + 碰撞 + 切线），另有 `--profile nanite` 与 `--profile mobile`
+- **跟踪：** [里程碑 #3](https://github.com/wrong-nebula/forma/milestone/3) · 提案 [#87](https://github.com/wrong-nebula/forma/issues/87) · 对接 [#65](https://github.com/wrong-nebula/forma/issues/65)（`COLOR_0`）、[#67](https://github.com/wrong-nebula/forma/issues/67)（`box_uv`）、[#68](https://github.com/wrong-nebula/forma/issues/68)（非布尔合并与层级）
 
 > [!IMPORTANT]
-> **Zero-Bloat Guarantee:** `crates/forma-ue` sits in `workspace.members` but is excluded from `default-members` (the exact same pattern proven by `crates/forma-print` and `crates/forma-server`). When not built or enabled, it adds **`0 bytes`** to core `forma` / `forma-mcp` / `forma.wasm` and **`0 tokens`** to `forma-mcp`'s `<800`-token schema.
+> **零膨胀保证：** `crates/forma-ue` 位于 `workspace.members` 中，但已从 `default-members` 中排除（与 `crates/forma-print` 和 `crates/forma-server` 已验证的模式完全相同）。在未构建或未启用时，它不会给核心 `forma` / `forma-mcp` / `forma.wasm` 增加 **`0 bytes`**，也不会给 `forma-mcp` 的 `<800`-token 模式（schema）增加 **`0 tokens`**。
 
 ---
 
-## 1. Design Goals & Constraints
+<a id="1-design-goals--constraints"></a>
+## 1. 设计目标与约束
 
-`forma-ue` is an opt-in, pure-Rust **Unreal Engine 5.4–5.6 Static Mesh semantic compiler & offline preflight verifier** built directly on `forma-core` and `forma-lang`.
+`forma-ue` 是一个可选的、纯 Rust 实现的 **Unreal Engine 5.4–5.6 静态网格体（Static Mesh）语义编译器与离线预检验证器**，直接基于 `forma-core` 与 `forma-lang` 构建。
 
-| Constraint | Requirement |
+| 约束 | 要求 |
 |---|---|
-| **Workspace isolation** | Listed in root `Cargo.toml` under `workspace.members`, **excluded** from `default-members`. `cargo build --release` (default) adds `0 bytes`. |
-| **Zero core edits (Tier 1)** | Zero edits to `forma-core`, `forma-lang`, `forma-cli`, `forma-mcp`, `forma-wasm`, or `package.json` in Tier 1. |
-| **Zero new external crates** | Only workspace-existing deps: `forma-core`, `forma-lang`, `serde`, `serde_json`, `thiserror`. No C++ USD SDK, no FBX SDK, no C/C++ FFI. |
-| **Deterministic & headless** | Pure-Rust, bit-reproducible `.glb`, `.usda`, and JSON manifests/reports in milliseconds without booting Unreal Editor. |
-| **Opt-in MCP budget** | `forma-ue --mcp` exposes 3 compact tools totaling **`<= 350 o200k` tokens** (`0` tokens on core `forma-mcp`). |
-| **Honest verification boundary** | Offline verification guarantees portable container, geometry, UV, tangent, collision-hull, and policy correctness; final UE Interchange / `DataValidation` commandlet checks remain an optional studio CI stage. |
+| **工作区隔离** | 列在根 `Cargo.toml` 的 `workspace.members` 中，但**排除**在 `default-members` 之外。`cargo build --release`（默认）增加 `0 bytes`。 |
+| **零核心改动（Tier 1）** | 第一层（Tier 1）中对 `forma-core`、`forma-lang`、`forma-cli`、`forma-mcp`、`forma-wasm` 或 `package.json` 零修改。 |
+| **零新增外部 crate** | 仅使用工作区已有依赖：`forma-core`、`forma-lang`、`serde`、`serde_json`、`thiserror`。不使用 C++ USD SDK、FBX SDK，也不使用 C/C++ FFI。 |
+| **确定性与无头运行** | 纯 Rust，可按位复现的 `.glb`、`.usda` 以及 JSON 清单/报告，毫秒级生成，无需启动 Unreal Editor。 |
+| **按需启用的 MCP 预算** | `forma-ue --mcp` 暴露 3 个紧凑工具，总计 **`<= 350 o200k` tokens**（对核心 `forma-mcp` 为 `0` tokens）。 |
+| **如实的验证边界** | 离线验证保证可移植容器、几何、UV、切线、碰撞凸包与策略的正确性；最终的 UE Interchange / `DataValidation` commandlet 检查仍作为可选的工作室 CI 阶段。 |
 
 ---
 
-## 2. Critical Format Contract: `.glb` (Interchange) vs. `.usda` (OpenUSD)
+<a id="2-critical-format-contract-glb-interchange-vs-usda-openusd"></a>
+## 2. 关键格式契约：`.glb`（Interchange）与 `.usda`（OpenUSD）
 
-UE 5.4, 5.5, and 5.6 **Interchange glTF** and **OpenUSD** have **different** import contracts. `forma-ue` must never conflate them.
+UE 5.4、5.5 和 5.6 中的 **Interchange glTF** 与 **OpenUSD** 具有**不同**的导入契约。`forma-ue` 绝不可混淆二者。
 
-| Capability | `.glb` (UE 5.4–5.6 Interchange glTF 2.0) | `.usda` (UE 5.4–5.6 USD Stage / Interchange USD) |
+| 能力 | `.glb`（UE 5.4–5.6 Interchange glTF 2.0） | `.usda`（UE 5.4–5.6 USD Stage / Interchange USD） |
 |---|---|---|
-| **Coordinate system & units** | **Right-handed, `+Y` up, `+Z` forward, metres** (Khronos spec). UE Interchange auto-applies `100×` m → cm & basis remap `(x,y,z)_m → 100*(z,-x,y)_cm`. **Never pre-scale `.glb` by 100×.** | **`upAxis = "Z"`, `metersPerUnit = 0.01`, coordinates in centimetres** (`Scene.unit → cm`). Explicit `subdivisionScheme = "none"` and `orientation = "rightHanded"`. |
-| **Multi-material single mesh** | Single glTF `mesh` with multiple `primitives` (one per `mat_id`), each referencing a named `pbrMetallicRoughness` material. | Single `UsdGeomMesh` with `UsdGeomSubset` children (`elementType = "face"`, `familyName = "materialBind"`, face indices) + `UsdPreviewSurface`. |
-| **Simple collision** | **Naming convention:** sibling/child mesh nodes `UBX_<Mesh>_00`, `UCP_<Mesh>_00`, `USP_<Mesh>_00`, `UCX_<Mesh>_00` (requires Interchange `collision=true` + `import_collision_according_to_mesh_name=true`). `KHR_physics_rigid_bodies` is **not** supported by stock UE glTF. | **OpenUSD Physics Schemas (UE 5.4+):** `prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]`, `bool physics:collisionEnabled = 1`, `physics:approximation = "convexHull" \| "boundingCube" \| "none"`. Separate custom hulls use sibling `Mesh` with `purpose = "guide"` + `physics:approximation = "none"`. **Do not rely on `UCX_`/`UBX_` names in USD.** |
-| **Authored Static Mesh LODs** | **Not reliably supported by stock UE 5.4–5.6 glTF translator** (`MSFT_lod` and `LOD0`/`LOD1` nodes are not confirmed stock glTF LODs). For `.glb`, emit Nanite LOD0 or split LOD files (`--split-lods`) + kit manifest for pipeline assembly. | **Supported (USD Stage importer):** `variantSet "LOD"` with exact variant names `"LOD0"`, `"LOD1"`, `"LOD2"`, ... and `variants = { string LOD = "LOD0" }` (enabled via `interpret_lods = true`). |
-| **Sockets** | Empty leaf nodes named `SOCKET_<MeshName>_xx` (Interchange `import_sockets = true`). Note: verify `Bake Meshes` vs. pivot preservation on target UE minor version. | `def Xform "SOCKET_<MeshName>_xx"` emitted as spatial markers (documented as requiring post-import conversion or verified Interchange USD build to become `UStaticMeshSocket`). |
-| **UV0 & Lightmap UV1** | `TEXCOORD_0` (box/LSCM) + `TEXCOORD_1` (lightmap, non-overlapping `[0,1]²`). Set Interchange `src_lightmap_index=0`, `dst_lightmap_index=1` (or disable auto-generation when pre-authored). | `texCoord2f[] primvars:st` + `texCoord2f[] primvars:st1` (`vertex` or `faceVarying` + `:indices` at seams). |
-| **Tangents** | `TANGENT` (`VEC4<f32>`, normalized XYZ, `W ∈ {-1, +1}`, `B = cross(N, T) * W`). Computed via MikkTSpace in glTF right-handed space; **never manually negate `W`**. | **Omit custom tangent primvars** (no standard UE USD Static Mesh tangent import contract); author accurate normals + `primvars:st` and let UE compute MikkTSpace tangents. |
-| **Vertex colors / masks** | `COLOR_0` (`VEC4` normalized `u8` or `f32`, **linear `[0, 1]`**, never sRGB-encoded). | `color3f[] primvars:displayColor` + `float[] primvars:displayOpacity` (linear Rec.709), plus optional purpose-named `float[]` primvars (`primvars:ao`, `primvars:edgeWear`, `primvars:height`, `primvars:blend`). |
+| **坐标系与单位** | **右手坐标系，`+Y` 朝上，`+Z` 朝前，单位为米**（Khronos 规范）。UE Interchange 会自动施加 `100×` 的米到厘米换算以及基变换 `(x,y,z)_m → 100*(z,-x,y)_cm`。**绝不可对 `.glb` 预先乘以 100×。** | **`upAxis = "Z"`，`metersPerUnit = 0.01`，坐标单位为厘米**（`Scene.unit → cm`）。显式设置 `subdivisionScheme = "none"` 与 `orientation = "rightHanded"`。 |
+| **单网格多材质** | 单个 glTF `mesh` 包含多个 `primitives`（每个 `mat_id` 一个），每个都引用一个具名的 `pbrMetallicRoughness` 材质。 | 单个 `UsdGeomMesh`，带有 `UsdGeomSubset` 子节点（`elementType = "face"`，`familyName = "materialBind"`，面索引）以及 `UsdPreviewSurface`。 |
+| **简单碰撞** | **命名约定：** 同级或子级网格节点 `UBX_<Mesh>_00`、`UCP_<Mesh>_00`、`USP_<Mesh>_00`、`UCX_<Mesh>_00`（需要 Interchange 的 `collision=true` + `import_collision_according_to_mesh_name=true`）。标准 UE glTF 不支持 `KHR_physics_rigid_bodies`。 | **OpenUSD 物理模式（UE 5.4+）：** `prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]`，`bool physics:collisionEnabled = 1`，`physics:approximation = "convexHull" \| "boundingCube" \| "none"`。独立的自定义凸包使用同级 `Mesh`，并设置 `purpose = "guide"` + `physics:approximation = "none"`。**不要在 USD 中依赖 `UCX_`/`UBX_` 命名。** |
+| **已编写的静态网格体 LOD** | **标准 UE 5.4–5.6 glTF 翻译器并不可靠地支持**（`MSFT_lod` 以及 `LOD0`/`LOD1` 节点并未被确认为标准 glTF LOD）。对于 `.glb`，输出 Nanite LOD0，或拆分的 LOD 文件（`--split-lods`）加上用于流水线组装的套件清单。 | **支持（USD Stage 导入器）：** `variantSet "LOD"`，变体名精确为 `"LOD0"`、`"LOD1"`、`"LOD2"`……，并设置 `variants = { string LOD = "LOD0" }`（通过 `interpret_lods = true` 启用）。 |
+| **插槽（Sockets）** | 名为 `SOCKET_<MeshName>_xx` 的空叶子节点（Interchange `import_sockets = true`）。注意：需在目标 UE 小版本上验证 `Bake Meshes` 与枢轴保留的关系。 | `def Xform "SOCKET_<MeshName>_xx"` 作为空间标记输出（文档说明需要导入后转换，或经过验证的 Interchange USD 构建，才能成为 `UStaticMeshSocket`）。 |
+| **UV0 与光照图 UV1** | `TEXCOORD_0`（box/LSCM）+ `TEXCOORD_1`（光照图，互不重叠的 `[0,1]²`）。设置 Interchange 的 `src_lightmap_index=0`、`dst_lightmap_index=1`（若已预先编写，则禁用自动生成）。 | `texCoord2f[] primvars:st` + `texCoord2f[] primvars:st1`（`vertex` 或 `faceVarying`，接缝处使用 `:indices`）。 |
+| **切线** | `TANGENT`（`VEC4<f32>`，归一化 XYZ，`W ∈ {-1, +1}`，`B = cross(N, T) * W`）。在 glTF 右手空间中通过 MikkTSpace 计算；**绝不可手动取反 `W`**。 | **省略自定义切线 primvar**（UE USD 静态网格体没有标准的切线导入契约）；编写准确的法线 + `primvars:st`，让 UE 自行计算 MikkTSpace 切线。 |
+| **顶点颜色 / 遮罩** | `COLOR_0`（`VEC4`，归一化 `u8` 或 `f32`，**线性 `[0, 1]`**，绝不可为 sRGB 编码）。 | `color3f[] primvars:displayColor` + `float[] primvars:displayOpacity`（线性 Rec.709），以及可选的用途命名 `float[]` primvar（`primvars:ao`、`primvars:edgeWear`、`primvars:height`、`primvars:blend`）。 |
 
 > [!WARNING]
-> **Runtime Packaged GLB Collision Caveat:** Editor-time Interchange GLB collision works when enabled, while packaged/runtime GLB import has had known collision limitations across UE 5.4–5.6. `forma-ue` targets **editor / CI asset ingestion** (`InterchangeGenericMeshPipeline` / USD Stage).
+> **运行时打包 GLB 碰撞注意事项：** 启用后，编辑器时的 Interchange GLB 碰撞可以工作，但在 UE 5.4–5.6 中，打包后的/运行时 GLB 导入已知存在碰撞限制。`forma-ue` 面向**编辑器 / CI 资产导入**（`InterchangeGenericMeshPipeline` / USD Stage）。
 
 ---
 
-## 3. Unit Conversion, Coordinate Frames & Pivots
+<a id="3-unit-conversion-coordinate-frames--pivots"></a>
+## 3. 单位换算、坐标系与枢轴
 
-### 3.1 Unit Normalization (`units.rs`)
-Read `Scene.unit` via `forma_core::units::Unit` (default `Meter`, matching `crates/forma-print/src/units.rs`):
-- Convert coordinates to **metres** (`scale_to_m`) for `.glb` export and to **centimetres** (`scale_to_cm = scale_to_m * 100.0`) for `.usda`, collision tolerances, grid-snap checks, and manifest dimensions.
-- Warn in `verify` / `export` on suspicious physical extents (`< 1 cm` or `> 100 m` under default `Meter`).
+<a id="31-unit-normalization-unitsrs"></a>
+### 3.1 单位归一化（`units.rs`）
+通过 `forma_core::units::Unit` 读取 `Scene.unit`（默认 `Meter`，与 `crates/forma-print/src/units.rs` 一致）：
+- 为 `.glb` 导出将坐标换算为**米**（`scale_to_m`），为 `.usda`、碰撞容差、网格吸附检查及清单尺寸换算为**厘米**（`scale_to_cm = scale_to_m * 100.0`）。
+- 在 `verify` / `export` 中，若物理尺寸可疑（默认 `Meter` 下 `< 1 cm` 或 `> 100 m`），则发出警告。
 
-### 3.2 Pivot Modes (`pivot.rs`)
-| Mode | Anchor Point | Intended Asset Class |
+<a id="32-pivot-modes-pivotrs"></a>
+### 3.2 枢轴模式（`pivot.rs`）
+| 模式 | 锚点 | 预期资产类别 |
 |---|---|---|
-| `bottom-center` *(default)* | `((min_x + max_x)/2, (min_y + max_y)/2, min_z)` | Freestanding props, furniture, machinery placed on floors and rotated in place. |
-| `corner` | `(min_x, min_y, min_z)` | Modular architectural walls, floors, ceilings, trim (keeps one grid corner locked on-grid during 90° rotations). |
-| `origin` | `(0, 0, 0)` (preserve authored origin) | Symmetric parts, wheels, doors with authored hinge origin, assemblies with explicit world offsets. |
+| `bottom-center` *（默认）* | `((min_x + max_x)/2, (min_y + max_y)/2, min_z)` | 放置在地面上并可原地旋转的独立道具、家具、机械。 |
+| `corner` | `(min_x, min_y, min_z)` | 模块化建筑墙体、地板、天花板、装饰线条（在 90° 旋转过程中保持一个网格角点锁定在网格上）。 |
+| `origin` | `(0, 0, 0)`（保留已编写的原点） | 对称零件、轮子、带有已编写铰链原点的门，以及带有显式世界偏移的装配体。 |
 
-All pivot shifts are baked into vertex positions (and matching collision/socket transforms) so exported root transforms have identity translation, rotation, and scale (`(1, 1, 1)`).
+所有枢轴偏移都会烘焙进顶点位置（以及匹配的碰撞/插槽变换），因此导出的根变换具有单位平移、旋转和缩放（`(1, 1, 1)`）。
 
-### 3.3 Naming Grammar (`naming.rs`)
-Configurable prefix policy defaulting to `SM_` (supporting Allar's `S_` via `--prefix S_`):
-- Render mesh: `<Prefix><SanitizedName>` (e.g., `SM_Wall_A_01`)
-- Materials: `M_<MatName>` (preserving names already prefixed `M_` / `MI_`)
-- Collision hulls (`.glb`): `UBX_<MeshName>_00`, `UCX_<MeshName>_00`, `UCX_<MeshName>_01`, ...
-- Sockets: `SOCKET_<MeshName>_<SocketName>` (e.g., `SOCKET_SM_Door_01_Handle`)
+<a id="33-naming-grammar-namingrs"></a>
+### 3.3 命名规则（`naming.rs`）
+可配置的前缀策略，默认为 `SM_`（通过 `--prefix S_` 支持 Allar 的 `S_`）：
+- 渲染网格：`<Prefix><SanitizedName>`（例如 `SM_Wall_A_01`）
+- 材质：`M_<MatName>`（保留已带有 `M_` / `MI_` 前缀的名称）
+- 碰撞凸包（`.glb`）：`UBX_<MeshName>_00`、`UCX_<MeshName>_00`、`UCX_<MeshName>_01`，……
+- 插槽：`SOCKET_<MeshName>_<SocketName>`（例如 `SOCKET_SM_Door_01_Handle`）
 
 ---
 
-## 4. Pure-Rust Geometry & Attribute Specifications
+<a id="4-pure-rust-geometry--attribute-specifications"></a>
+## 4. 纯 Rust 几何与属性规范
 
-### 4.1 Non-Boolean Multi-Material Merge (`merge.rs`) — *Bridges [#68](https://github.com/wrong-nebula/forma/issues/68)*
-- Combines multiple `Scene` parts into one render asset **without CSG booleans** (preserving each part's `mat_id`, smooth normals, and watertight shells with zero seam corruption on touching architectural trim/frames/glass).
-- Supports both **single merged Static Mesh** mode (default) and **modular kit split** mode (`--split-parts`, one asset per named part + shared kit manifest).
+<a id="41-non-boolean-multi-material-merge-mergers--bridges-68"></a>
+### 4.1 非布尔多材质合并（`merge.rs`）— *对接 [#68](https://github.com/wrong-nebula/forma/issues/68)*
+- 将多个 `Scene` 部件合并为一个渲染资产，**不使用 CSG 布尔运算**（保留每个部件的 `mat_id`、平滑法线，并在相接的建筑装饰条/框架/玻璃上做到零接缝破坏的水密外壳）。
+- 同时支持**单一合并静态网格体**模式（默认）与**模块化套件拆分**模式（`--split-parts`，每个具名部件一个资产，加上共享的套件清单）。
 
-### 4.2 World-Scale Box / Triplanar UV0 (`uv_box.rs`) — *Bridges [#67](https://github.com/wrong-nebula/forma/issues/67)*
-- Let `p = (x, y, z)` be UE Z-up position in centimetres, `p_0` the pivot/world origin, and `S` the physical repeat period in cm (default `S = 100.0 cm`, i.e., `1 UV = 1 m` = `10.24 px/cm` on a `1024 px` texture; configurable via `--uv-scale` / `--uv-period-cm`).
-- Normalized coordinates `q = (p - p_0) / S`, projected onto the dominant outward face normal plane `(|n_x|, |n_y|, |n_z|)`:
-  - `|n_x|` dominant (X-facing wall): `u = sign_x * q_y`, `v = q_z` (`sign_x = +1` for `+X`, `-1` for `-X`).
-  - `|n_y|` dominant (Y-facing wall): `u = sign_y * q_x`, `v = q_z` (`sign_y = -1` for `+Y`, `+1` for `-Y`).
-  - `|n_z|` dominant (floor/ceiling): `u = q_x`, `v = q_y`.
-- Keeps brick/wood grain upright on all four walls with zero upside-down flips.
-- Modes: `--uv0 box`, `--uv0 lscm` (reuses `forma_core::uv`), or `--uv0 preserve` (fallback to `box` if missing).
+<a id="42-world-scale-box--triplanar-uv0-uv_boxrs--bridges-67"></a>
+### 4.2 世界尺度盒式 / 三平面 UV0（`uv_box.rs`）— *对接 [#67](https://github.com/wrong-nebula/forma/issues/67)*
+- 设 `p = (x, y, z)` 为 UE Z 轴向上的位置（单位厘米），`p_0` 为枢轴/世界原点，`S` 为以厘米计的物理重复周期（默认 `S = 100.0 cm`，即 `1 UV = 1 m`，在 `1024 px` 纹理上为 `10.24 px/cm`；可通过 `--uv-scale` / `--uv-period-cm` 配置）。
+- 归一化坐标 `q = (p - p_0) / S`，投影到主导的向外面法线平面 `(|n_x|, |n_y|, |n_z|)` 上：
+  - `|n_x|` 占主导（朝向 X 的墙）：`u = sign_x * q_y`，`v = q_z`（`+X` 时 `sign_x = +1`，`-X` 时 `-1`）。
+  - `|n_y|` 占主导（朝向 Y 的墙）：`u = sign_y * q_x`，`v = q_z`（`+Y` 时 `sign_y = -1`，`-Y` 时 `+1`）。
+  - `|n_z|` 占主导（地板/天花板）：`u = q_x`，`v = q_y`。
+- 确保砖纹/木纹在四面墙上都保持直立，且没有上下颠倒的翻转。
+- 模式：`--uv0 box`、`--uv0 lscm`（复用 `forma_core::uv`），或 `--uv0 preserve`（若缺失则回退为 `box`）。
 
-### 4.3 Lightmap UV1 (`uv_lightmap.rs` → `TEXCOORD_1` / `primvars:st1`)
-Required on `classic` (default) and `mobile` profiles; optional on `nanite`:
-- Every triangle maps to **unique, non-overlapping, non-wrapping** coordinates strictly inside `[0, 1]²`.
-- Reuses `forma_core::uv` crease-split charting (`angle_deg = 66°` default) with uniform area normalization (`A_uv / A_3 ≈ const`) and deterministic packing.
-- Target lightmap resolution `R ∈ {64, 128, 256, 512}` (default `128`), **`P = 4` texels** minimum inter-chart gutter (`margin >= 4 / R` for DXT 4×4 blocks), and optional Epic usable-grid snapping `g'_R = 1 / (R - 2)` (`1/62`, `1/126`, `1/254`, `1/510`).
+<a id="43-lightmap-uv1-uv_lightmaprs--texcoord_1--primvarsst1"></a>
+### 4.3 光照图 UV1（`uv_lightmap.rs` → `TEXCOORD_1` / `primvars:st1`）
+在 `classic`（默认）和 `mobile` 配置中必需；在 `nanite` 中可选：
+- 每个三角形映射到严格位于 `[0, 1]²` 内的**唯一、互不重叠、不回绕**的坐标。
+- 复用 `forma_core::uv` 的折痕分割分块（默认 `angle_deg = 66°`），进行统一的面积归一化（`A_uv / A_3 ≈ const`）与确定性打包。
+- 目标光照图分辨率 `R ∈ {64, 128, 256, 512}`（默认 `128`），最小分块间距 **`P = 4` 个纹素**（对 DXT 4×4 块，`margin >= 4 / R`），以及可选的 Epic 可用网格吸附 `g'_R = 1 / (R - 2)`（`1/62`、`1/126`、`1/254`、`1/510`）。
 
-### 4.4 MikkTSpace Tangents (`tangent.rs` → `.glb` `TANGENT`)
-Pure-Rust implementation following Morten S. Mikkelsen's reference specification (`mikktspace.c`):
-- For triangle `(p_0, p_1, p_2)` with UV0 `(s_i, t_i)`:
-  `e_1 = p_1 - p_0`, `e_2 = p_2 - p_0`, `D = (t_2 - t_0)(s_1 - s_0) - (s_2 - s_0)(t_1 - t_0)`.
-  For `|D| > 1e-12`: `S = [(t_2 - t_0) e_1 - (t_1 - t_0) e_2] / D`, `S_⊥ = S - N(N · S)`, `T = normalize(S_⊥)`, `W = sign(D) ∈ {-1, +1}`.
-- Evaluated on **unindexed face corners**, angle-weighted (`θ = acos(clamp(u · v, -1, 1))`), grouping **only** corners sharing identical position, normal, UV0, and UV orientation sign `sign(D)`.
-- Splits vertices cleanly at UV/normal/handedness seams before welding exact matching vertex tuples; degenerate UV triangles inherit a valid neighbor or deterministic orthonormal fallback.
-- Emitted as `VEC4<f32>` in `.glb` right-handed space; omitted in `.usda`.
+<a id="44-mikktspace-tangents-tangentrs--glb-tangent"></a>
+### 4.4 MikkTSpace 切线（`tangent.rs` → `.glb` `TANGENT`）
+纯 Rust 实现，遵循 Morten S. Mikkelsen 的参考规范（`mikktspace.c`）：
+- 对于三角形 `(p_0, p_1, p_2)`，其 UV0 为 `(s_i, t_i)`：
+  `e_1 = p_1 - p_0`，`e_2 = p_2 - p_0`，`D = (t_2 - t_0)(s_1 - s_0) - (s_2 - s_0)(t_1 - t_0)`。
+  当 `|D| > 1e-12` 时：`S = [(t_2 - t_0) e_1 - (t_1 - t_0) e_2] / D`，`S_⊥ = S - N(N · S)`，`T = normalize(S_⊥)`，`W = sign(D) ∈ {-1, +1}`。
+- 在**未索引的面角点**上评估，按角度加权（`θ = acos(clamp(u · v, -1, 1))`），**仅**对位置、法线、UV0 以及 UV 方向符号 `sign(D)` 完全相同的角点进行分组。
+- 在 UV/法线/手性接缝处干净地分裂顶点，然后再焊接完全匹配的顶点元组；退化的 UV 三角形继承有效的邻居，或使用确定性的正交归一回退值。
+- 在 `.glb` 右手空间中以 `VEC4<f32>` 输出；在 `.usda` 中省略。
 
-### 4.5 Simple Collision (`collision.rs` → `UBX_` / `UCX_` / USD Physics)
-- **Conservative Chaos contract:** default **`<= 32` hulls, `<= 16` vertices/hull** (matching Epic's Auto Convex Collision baseline; configurable).
-- **Tier 1 Modes:**
-  1. `auto` *(default)*: Emit `UBX_` AABB when component volume matches AABB within `<= 2%`; otherwise emit pure-Rust `f64` 3D QuickHull `UCX_` (scale-aware epsilon `ε_f = 1e-9 + 1e-6 * L`, verified outward winding, vertex-budget simplification to `<= max_hull_verts`).
-  2. `box`: Always emit `UBX_` bounding box(es).
-  3. `hull`: Always emit `UCX_` per connected component.
-  4. `none`: Emit no collision.
-- **Tier 2 Concave Convex Decomposition (`decomp`):**
-  - Pure-Rust V-HACD-style recursive voxel plane-splitting (zero C++ deps) for concave assets (pipes, arches, doorways, brackets) using volume concavity `C_vol(S) = [3 * (Vol(CH(S)) - Vol(S)) / (4 * π)]^(1/3)`.
+<a id="45-simple-collision-collisionrs--ubx_--ucx_--usd-physics"></a>
+### 4.5 简单碰撞（`collision.rs` → `UBX_` / `UCX_` / USD 物理）
+- **保守的 Chaos 契约：** 默认 **`<= 32` 个凸包，每个凸包 `<= 16` 个顶点**（与 Epic 的 Auto Convex Collision 基线一致；可配置）。
+- **第一层模式（Tier 1）：**
+  1. `auto`（默认）：当组件体积与 AABB 的差异 `<= 2%` 时输出 `UBX_` AABB；否则使用纯 Rust 的 `f64` 三维 QuickHull 输出 `UCX_`（尺度感知的 epsilon `ε_f = 1e-9 + 1e-6 * L`，经验证的向外绕序，顶点预算简化至 `<= max_hull_verts`）。
+  2. `box`：始终输出 `UBX_` 包围盒。
+  3. `hull`：为每个连通分量始终输出 `UCX_`。
+  4. `none`：不输出碰撞。
+- **第二层凹体凸分解（`decomp`）：**
+  - 纯 Rust 的 V-HACD 风格递归体素平面切分（零 C++ 依赖），用于凹形资产（管道、拱门、门洞、支架），使用体积凹度 `C_vol(S) = [3 * (Vol(CH(S)) - Vol(S)) / (4 * π)]^(1/3)`。
 
-### 4.6 Auto-LOD Chain (`lod.rs`) & Profiles
-Reuses `forma_core::ops::decimate_mesh()` (Link-Condition QEM, preserving `mat_id`):
+<a id="46-auto-lod-chain-lodrs--profiles"></a>
+### 4.6 自动 LOD 链（`lod.rs`）与配置
+复用 `forma_core::ops::decimate_mesh()`（Link-Condition QEM，保留 `mat_id`）：
 
-| Profile | Default? | LOD Ratios | Lightmap UV1 | Collision | Extra Checks |
+| 配置 | 是否默认？ | LOD 比例 | 光照图 UV1 | 碰撞 | 额外检查 |
 |---|---|---|---|---|---|
-| `classic` | **Yes (default)** | `[1.0, 0.50, 0.25, 0.12]` (skip `< 64` tris) | Required (`R = 128`, `P = 4`) | `auto` (`UBX_`/`UCX_`) | Full UV1 overlap + `[0,1]²` gate |
-| `nanite` | No (`--profile nanite`) | `[1.0]` (LOD0 only) | Optional (`--lightmap-uv1`) | `auto` (`UBX_`/`UCX_`) | Rejects translucent (`opacity < 1.0`) materials |
-| `mobile` | No (`--profile mobile`) | `[1.0, 0.40, 0.15]` | Required (`R = 64`, `P = 4`) | `auto` (`<= 8` hulls) | Stricter material-slot (`<= 2`) & tri warnings |
+| `classic` | **是（默认）** | `[1.0, 0.50, 0.25, 0.12]`（跳过 `< 64` 个三角形） | 必需（`R = 128`，`P = 4`） | `auto`（`UBX_`/`UCX_`） | 完整 UV1 重叠检查 + `[0,1]²` 门禁 |
+| `nanite` | 否（`--profile nanite`） | `[1.0]`（仅 LOD0） | 可选（`--lightmap-uv1`） | `auto`（`UBX_`/`UCX_`） | 拒绝半透明（`opacity < 1.0`）材质 |
+| `mobile` | 否（`--profile mobile`） | `[1.0, 0.40, 0.15]` | 必需（`R = 64`，`P = 4`） | `auto`（`<= 8` 个凸包） | 更严格的材质槽位（`<= 2`）与三角形警告 |
 
-- `.usda` writes native `variantSet "LOD"` (`"LOD0"`, `"LOD1"`, ...).
-- `.glb` writes LOD0 (with optional `--split-lods` writing `<name>_LOD0.glb`, `<name>_LOD1.glb`, ... indexed in the kit manifest).
+- `.usda` 写入原生 `variantSet "LOD"`（`"LOD0"`、`"LOD1"`，……）。
+- `.glb` 写入 LOD0（可选 `--split-lods` 会写入 `<name>_LOD0.glb`、`<name>_LOD1.glb`，……，并在套件清单中建立索引）。
 
-### 4.7 Procedural Linear `COLOR_0` Vertex Masks (`color_mask.rs`, Tier 2) — *Bridges [#65](https://github.com/wrong-nebula/forma/issues/65)*
-- Linear `[0, 1]` RGBA packing: `R` = AO/cavity, `G` = edge wear/curvature, `B` = Z height gradient, `A` = per-part blend/variation.
-- Encoded as linear normalized `VEC4<u8>` in `.glb` `COLOR_0` and as linear `color3f[] primvars:displayColor` + purpose-named `primvars:ao`, `primvars:edgeWear`, `primvars:height`, `primvars:blend` in `.usda`.
+<a id="47-procedural-linear-color_0-vertex-masks-color_maskrs-tier-2--bridges-65"></a>
+### 4.7 程序化线性 `COLOR_0` 顶点遮罩（`color_mask.rs`，第二层）— *对接 [#65](https://github.com/wrong-nebula/forma/issues/65)*
+- 线性 `[0, 1]` RGBA 打包：`R` = AO/凹腔，`G` = 边缘磨损/曲率，`B` = Z 高度渐变，`A` = 逐部件混合/变化。
+- 在 `.glb` 的 `COLOR_0` 中编码为线性归一化 `VEC4<u8>`；在 `.usda` 中编码为线性的 `color3f[] primvars:displayColor`，以及用途命名的 `primvars:ao`、`primvars:edgeWear`、`primvars:height`、`primvars:blend`。
 
 ---
 
-## 5. Pure-Rust `.usda` Minimal Verified Output Schema
+<a id="5-pure-rust-usda-minimal-verified-output-schema"></a>
+## 5. 纯 Rust 的 `.usda` 最小已验证输出模式
 
 ```usda
 #usda 1.0
@@ -219,26 +235,28 @@ def Xform "SM_Wall_A_01" (
 
 ---
 
-## 6. Offline Preflight Verifier (`verify.rs`) & Kit Manifest
+<a id="6-offline-preflight-verifier-verifyrs--kit-manifest"></a>
+## 6. 离线预检验证器（`verify.rs`）与套件清单
 
-`forma-ue verify <asset.glb|asset.usda> [--profile classic|nanite|mobile] [--strict] [--json]` runs deterministic offline QA checks and returns exit code `0` on pass or non-zero on hard errors:
+`forma-ue verify <asset.glb|asset.usda> [--profile classic|nanite|mobile] [--strict] [--json]` 运行确定性的离线 QA 检查，通过时返回退出码 `0`，出现硬错误时返回非零值：
 
-| Category | Check | Gate |
+| 类别 | 检查项 | 门禁 |
 |---|---|---|
-| **Container / Syntax** | Valid GLB header/chunk alignment/JSON/accessor bounds OR valid `.usda` header (`#usda 1.0`, `upAxis`, `metersPerUnit`, balanced braces, in-bounds indices, `subdivisionScheme = "none"`). | **Error** |
-| **Geometry** | Finite coordinates, zero degenerate/zero-area triangles, consistent outward winding, manifoldness report (`NM`, `B`). | **Error** |
-| **Scale & Transforms** | Identity root scale `(1,1,1)` (no negative/zero/unapplied scale); warns on suspicious physical extent (`< 1 cm` or `> 100 m`). | **Error** / Warn |
-| **UV0 & Tangents** | `TEXCOORD_0` / `primvars:st` present, zero NaN/degenerate UV tris; `.glb` `TANGENT` unit-length XYZ (`|len - 1| < 1e-3`) and `W ∈ {-1, +1}`. | **Error** |
-| **Lightmap UV1** | Required on `classic`/`mobile`: `TEXCOORD_1` / `primvars:st1` present, all UVs in `[0, 1]²`, zero overlapping triangles. | **Error** |
-| **Collision** | Present unless `--no-collision`; `.glb` `UBX_`/`UCX_` prefix matches target mesh name; `.usda` has `PhysicsCollisionAPI` + `PhysicsMeshCollisionAPI`; hulls closed, outward-wound, convex, and within `(max_hulls, max_hull_verts)`. | **Error** |
-| **Nanite Policy** | On `nanite`: flags translucent materials (`opacity < 1.0`). | **Error** |
-| **Studio Budgets** | Material-slot count (warn `> 4`, configurable `--max-materials`), triangle budget, modular grid-snap check (`--grid-cm 10\|50\|100`), naming prefix check. | **Warn** (`--strict` Error) |
+| **容器 / 语法** | 有效的 GLB 头/块对齐/JSON/访问器边界，或有效的 `.usda` 头（`#usda 1.0`、`upAxis`、`metersPerUnit`、括号平衡、索引在界内、`subdivisionScheme = "none"`）。 | **错误** |
+| **几何** | 坐标有限，零退化/零面积三角形，一致的向外绕序，流形性报告（`NM`、`B`）。 | **错误** |
+| **尺度与变换** | 根尺度为单位 `(1,1,1)`（无负值/零值/未应用的缩放）；对可疑物理尺寸（`< 1 cm` 或 `> 100 m`）发出警告。 | **错误** / 警告 |
+| **UV0 与切线** | 存在 `TEXCOORD_0` / `primvars:st`，无 NaN/退化 UV 三角形；`.glb` 的 `TANGENT` 为单位长度 XYZ（`|len - 1| < 1e-3`）且 `W ∈ {-1, +1}`。 | **错误** |
+| **光照图 UV1** | `classic`/`mobile` 必需：存在 `TEXCOORD_1` / `primvars:st1`，所有 UV 位于 `[0, 1]²` 内，无重叠三角形。 | **错误** |
+| **碰撞** | 除非指定 `--no-collision` 否则必须存在；`.glb` 的 `UBX_`/`UCX_` 前缀与目标网格名匹配；`.usda` 具有 `PhysicsCollisionAPI` + `PhysicsMeshCollisionAPI`；凸包闭合、向外绕序、凸形，并在 `(max_hulls, max_hull_verts)` 范围内。 | **错误** |
+| **Nanite 策略** | 在 `nanite` 下：标记半透明材质（`opacity < 1.0`）。 | **错误** |
+| **工作室预算** | 材质槽数（超过 `4` 时警告，可通过 `--max-materials` 配置）、三角形预算、模块化网格吸附检查（`--grid-cm 10\|50\|100`）、命名前缀检查。 | **警告**（`--strict` 时为错误） |
 
-Optional `--manifest <path.json>` emits a versioned `forma-ue.kit.v1` JSON sidecar listing `profile`, `units: "cm"`, `grid_cm`, `recommended_interchange` flags, per-asset dimensions/pivots/LODs/material slots/collision/sockets, and `sha256` hashes for UE Interchange Python automation.
+可选的 `--manifest <path.json>` 输出带版本号的 `forma-ue.kit.v1` JSON 旁路文件，列出 `profile`、`units: "cm"`、`grid_cm`、`recommended_interchange` 标志、每个资产的尺寸/枢轴/LOD/材质槽/碰撞/插槽，以及供 UE Interchange Python 自动化使用的 `sha256` 哈希值。
 
 ---
 
-## 7. CLI & Opt-In MCP Surface (`main.rs`, `mcp.rs`)
+<a id="7-cli--opt-in-mcp-surface-mainrs-mcprs"></a>
+## 7. CLI 与按需启用的 MCP 接口（`main.rs`、`mcp.rs`）
 
 ```bash
 # Default profile (classic): LODs, lightmap UV1, MikkTSpace tangents, auto collision
@@ -257,35 +275,37 @@ forma-ue verify SM_Crate_01.usda --profile classic --strict --json
 forma-ue --mcp
 ```
 
-**Opt-in MCP tools (`forma-ue --mcp`):**
-1. `ue_export` — Compile `.forma` source/file → `.glb` and/or `.usda` + optional kit manifest.
-2. `ue_verify` — Offline UE5 preflight QA returning compact pass/fail diagnostics + metrics.
-3. `ue_profiles` — List profile presets (`classic`, `nanite`, `mobile`), defaults, and recommended UE Interchange pipeline flags.
+**按需启用的 MCP 工具（`forma-ue --mcp`）：**
+1. `ue_export` — 将 `.forma` 源码/文件编译为 `.glb` 和/或 `.usda`，并可选输出套件清单。
+2. `ue_verify` — 离线 UE5 预检 QA，返回紧凑的通过/失败诊断及指标。
+3. `ue_profiles` — 列出配置预设（`classic`、`nanite`、`mobile`）、默认值以及推荐的 UE Interchange 流水线标志。
 
 ---
 
-## 8. Phased Implementation Plan
+<a id="8-phased-implementation-plan"></a>
+## 8. 分阶段实施计划
 
-1. **PR 1 — Tier 1 MVP (`crates/forma-ue`, standalone CLI + library, `0` core edits):**
-   - Crate scaffold in `workspace.members` only (excluded from `default-members`, `0` new external crates).
-   - `units.rs`, `pivot.rs`, `naming.rs`, `merge.rs`, `uv_box.rs`, `uv_lightmap.rs`, `tangent.rs`, `collision.rs` (`UBX_` AABB + `f64` 3D QuickHull `UCX_`), `lod.rs`, `export_glb.rs`, `export_usda.rs`, `verify.rs`, `manifest.rs`, and unit/integration tests.
-2. **PR 2 — Tier 2 Advanced & Opt-In MCP:**
-   - Concave V-HACD voxel convex decomposition (`--collision decomp`).
-   - Procedural linear `COLOR_0` / USD primvar vertex masks (`color_mask.rs`).
-   - Modular kit split mode (`--split-parts`), `SOCKET_` helpers, and grid-snap checks.
-   - Opt-in `forma-ue --mcp` server with automated `<= 350 o200k` token-budget test.
-3. **PR 3 (Optional Follow-Up) — CLI Dispatch & Validation Harness:**
-   - Optional `forma ue ...` subcommand dispatch in `crates/forma-cli` (or `--features ue`) once `forma-ue` is proven.
-   - Optional CI fixture validation with Khronos `glTF-Validator` / OpenUSD `usdchecker` and sample UE5 Interchange Python import script.
+1. **PR 1 — Tier 1 MVP（`crates/forma-ue`，独立 CLI + 库，核心零改动）：**
+   - 仅在 `workspace.members` 中搭建 crate 骨架（排除在 `default-members` 之外，零新增外部 crate）。
+   - `units.rs`、`pivot.rs`、`naming.rs`、`merge.rs`、`uv_box.rs`、`uv_lightmap.rs`、`tangent.rs`、`collision.rs`（`UBX_` AABB + `f64` 三维 QuickHull `UCX_`）、`lod.rs`、`export_glb.rs`、`export_usda.rs`、`verify.rs`、`manifest.rs`，以及单元/集成测试。
+2. **PR 2 — 第二层高级功能与按需启用的 MCP：**
+   - 凹形 V-HACD 体素凸分解（`--collision decomp`）。
+   - 程序化线性 `COLOR_0` / USD primvar 顶点遮罩（`color_mask.rs`）。
+   - 模块化套件拆分模式（`--split-parts`）、`SOCKET_` 辅助函数，以及网格吸附检查。
+   - 按需启用的 `forma-ue --mcp` 服务器，附带自动化的 `<= 350 o200k` token 预算测试。
+3. **PR 3（可选后续）— CLI 分发与验证测试套件：**
+   - 在 `forma-ue` 得到验证后，于 `crates/forma-cli` 中（或通过 `--features ue`）可选地增加 `forma ue ...` 子命令分发。
+   - 可选的 CI 夹具验证，使用 Khronos `glTF-Validator` / OpenUSD `usdchecker`，以及 UE5 Interchange Python 导入示例脚本。
 
 ---
 
-## 9. Verification References
-- Khronos glTF 2.0 Specification: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
-- Epic UE 5.4–5.6 `InterchangeGenericMeshPipeline` & `InterchangeGenericCommonMeshesProperties`: https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/InterchangeGenericMeshPipeline?application_version=5.6
-- Epic Importing glTF & Nanite Virtualized Geometry: https://dev.epicgames.com/documentation/unreal-engine/importing-gltf-files-into-unreal-engine · https://dev.epicgames.com/documentation/unreal-engine/nanite-virtualized-geometry-in-unreal-engine
-- Epic USD in Unreal & `UsdStageImportOptions`: https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/UsdStageImportOptions?application_version=5.6
-- OpenUSD Schemas (`UsdGeomMesh`, `Primvars`, `UsdGeomSubset`, `UsdPreviewSurface`, `PhysicsMeshCollisionAPI`): https://openusd.org/release/api/class_usd_geom_mesh.html · https://openusd.org/release/api/class_usd_physics_mesh_collision_a_p_i.html
-- MikkTSpace Reference Specification: https://github.com/mmikk/MikkTSpace/blob/master/mikktspace.c
-- Epic Lightmap UVs & Chaos Auto Convex Collision: https://dev.epicgames.com/documentation/unreal-engine/generating-lightmap-uvs-in-unreal-engine · https://dev.epicgames.com/documentation/en-us/unreal-engine/add-a-collision-hull-to-a-static-mesh-using-the-auto-convex-collision-tool-in-unreal-engine
-- Allar UE5 Style Guide & Epic Modular Workflow: https://github.com/Allar/ue5-style-guide · https://docs.unrealengine.com/udk/Two/WorkflowAndModularity.html
+<a id="9-verification-references"></a>
+## 9. 验证参考资料
+- Khronos glTF 2.0 规范：https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+- Epic UE 5.4–5.6 `InterchangeGenericMeshPipeline` 与 `InterchangeGenericCommonMeshesProperties`：https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/InterchangeGenericMeshPipeline?application_version=5.6
+- Epic 关于导入 glTF 与 Nanite 虚拟化几何的文档：https://dev.epicgames.com/documentation/unreal-engine/importing-gltf-files-into-unreal-engine · https://dev.epicgames.com/documentation/unreal-engine/nanite-virtualized-geometry-in-unreal-engine
+- Epic 关于 UE 中的 USD 与 `UsdStageImportOptions`：https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/UsdStageImportOptions?application_version=5.6
+- OpenUSD 模式（`UsdGeomMesh`、`Primvars`、`UsdGeomSubset`、`UsdPreviewSurface`、`PhysicsMeshCollisionAPI`）：https://openusd.org/release/api/class_usd_geom_mesh.html · https://openusd.org/release/api/class_usd_physics_mesh_collision_a_p_i.html
+- MikkTSpace 参考规范：https://github.com/mmikk/MikkTSpace/blob/master/mikktspace.c
+- Epic 光照图 UV 与 Chaos Auto Convex Collision：https://dev.epicgames.com/documentation/unreal-engine/generating-lightmap-uvs-in-unreal-engine · https://dev.epicgames.com/documentation/en-us/unreal-engine/add-a-collision-hull-to-a-static-mesh-using-the-auto-convex-collision-tool-in-unreal-engine
+- Allar UE5 风格指南与 Epic 模块化工作流：https://github.com/Allar/ue5-style-guide · https://docs.unrealengine.com/udk/Two/WorkflowAndModularity.html

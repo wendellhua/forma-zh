@@ -1,18 +1,21 @@
-# Forma-Print Research Knowledge Base & RAG Index
+<a id="forma-print-research-knowledge-base--rag-index"></a>
+# Forma-Print 研究知识库与 RAG 索引
 
-Pure-text structured research corpus, deterministic stdlib-only SQLite FTS5 + TF-IDF hybrid RAG index, and automated validation suite supporting `crates/forma-print` (Milestone M1–M3).
-
----
-
-## 1. Zero-Bloat & Workspace Isolation Architecture
-
-- **Zero Core Binary / WASM / npm Footprint:** `research/` is completely outside `Cargo.toml` (`workspace.members` and `default-members`) and `package.json` (`files`). It adds **0 bytes** to `forma`, `forma-mcp`, `wasm/forma.wasm`, and npm tarballs, and **0 tokens** to core `forma-mcp`.
-- **Controlled Storage (`< 2 MB` Index):** Instead of committing multi-megabyte binary PDFs, scraped HTML dumps, or external vector-DB weights, all primary research is distilled into normalized UTF-8 JSONL records (`~283.5 KB` raw across corpora + `nurb_inspection.md`) and indexed into a single deterministic, `VACUUM`-compacted SQLite database (`research/rag/forma_print_kb.sqlite`, `~1.72 MiB`, strictly `< 2 MiB`).
-- **Zero External Runtime Dependencies:** Both `build_rag.py` and `query_rag.py` use **Python 3 stdlib only** (`sqlite3` with FTS5 `porter unicode61`, `json`, `re`, `hashlib`, `math`, `pathlib`). `validate_kb.py` uses `jsonschema` when installed and ships a strict pure-stdlib Draft 2020-12 fallback (`--stdlib-only`).
+纯文本结构化研究语料库、仅依赖标准库的确定性 SQLite FTS5 + TF-IDF 混合 RAG 索引，以及用于支持 `crates/forma-print`（里程碑 M1–M3）的自动化验证套件。
 
 ---
 
-## 2. Directory Layout
+<a id="1-zero-bloat--workspace-isolation-architecture"></a>
+## 1. 零膨胀与工作区隔离架构
+
+- **核心二进制 / WASM / npm 零占用：** `research/` 完全位于 `Cargo.toml`（`workspace.members` 与 `default-members`）和 `package.json`（`files`）之外。它对 `forma`、`forma-mcp`、`wasm/forma.wasm` 以及 npm 压缩包增加 **0 字节**，对核心 `forma-mcp` 增加 **0 token**。
+- **可控存储（索引 `< 2 MB`）：** 不提交数 MB 的二进制 PDF、抓取的 HTML 转储或外部向量数据库权重，而是将所有一手研究提炼为规范化的 UTF-8 JSONL 记录（语料合计约 `283.5 KB` 原始数据，外加 `nurb_inspection.md`），并索引到单个确定性、经 `VACUUM` 压缩的 SQLite 数据库中（`research/rag/forma_print_kb.sqlite`，约 `1.72 MiB`，严格小于 `2 MiB`）。
+- **零外部运行时依赖：** `build_rag.py` 与 `query_rag.py` 仅使用 **Python 3 标准库**（`sqlite3` 配合 FTS5 `porter unicode61`、`json`、`re`、`hashlib`、`math`、`pathlib`）。`validate_kb.py` 在安装了 `jsonschema` 时使用它，并附带严格的纯标准库 Draft 2020-12 回退实现（`--stdlib-only`）。
+
+---
+
+<a id="2-directory-layout"></a>
+## 2. 目录结构
 
 ```text
 research/
@@ -41,36 +44,40 @@ research/
 
 ---
 
-## 3. Corpus & Schema Summary
+<a id="3-corpus--schema-summary"></a>
+## 3. 语料与 Schema 概要
 
-| Source | Records | Chunks | Primary Focus & Policy |
+| 来源 | 记录数 | 分块数 | 主要内容与策略 |
 |---|---:|---:|---|
-| `corpus/software.jsonl` | 59 | 177 | Slicers, mesh repair/analysis, host/fleet/spool tools, firmware, programmatic CAD/CLI, modern agentic CAD (`nurb`, `nurb_benchmarks`). |
-| `corpus/manufacturers.jsonl` | 22 | 160 | Direct local/cloud protocols, auth/LAN modes, monitoring/sensors, and troubleshooting/fault codes (chunked by aspect + 72 per-fault chunks). Undocumented interfaces are explicitly marked `not_publicly_documented` or `unavailable`. |
-| `corpus/papers.jsonl` | 49 | 98 | Balanced across 7 mesh-optimization & printability categories with verified DOIs/arXiv IDs (`10.*` / `arXiv:*`) and algorithmic mappings to `forma-print`. |
-| `reports/nurb_inspection.md` | 1 (13 subsections) | 13 | Deep architectural analysis of `Shpigford/nurb` (`v1.6.0`/`v1.17.0`) and `Shpigford/nurb-benchmarks`. |
-| **Total** | **130 + 1 report** | **448** | **Bit-identical deterministic SQLite index (`forma_print_kb.sqlite`)** |
+| `corpus/software.jsonl` | 59 | 177 | 切片器、网格修复与分析、主机/机队/耗材卷工具、固件、程序化 CAD/CLI、现代智能体 CAD（`nurb`、`nurb_benchmarks`）。 |
+| `corpus/manufacturers.jsonl` | 22 | 160 | 直接的本地/云端协议、认证与局域网模式、监控/传感器，以及故障排除/故障码（按方面分块，外加 72 个按故障拆分的分块）。未公开文档的接口明确标记为 `not_publicly_documented` 或 `unavailable`。 |
+| `corpus/papers.jsonl` | 49 | 98 | 在 7 个网格优化与可打印性类别间均衡分布，附已验证的 DOI/arXiv 编号（`10.*` / `arXiv:*`），并给出与 `forma-print` 的算法映射。 |
+| `reports/nurb_inspection.md` | 1（13 个小节） | 13 | 对 `Shpigford/nurb`（`v1.6.0`/`v1.17.0`）及 `Shpigford/nurb-benchmarks` 的深入架构分析。 |
+| **合计** | **130 + 1 份报告** | **448** | **逐位确定的 SQLite 索引（`forma_print_kb.sqlite`）** |
 
 ---
 
-## 4. Building & Querying the RAG Database
+<a id="4-building--querying-the-rag-database"></a>
+## 4. 构建与查询 RAG 数据库
 
-### Build / Rebuild (`build_rag.py`)
+<a id="build--rebuild-build_ragpy"></a>
+### 构建 / 重建（`build_rag.py`）
 
 ```bash
 python3 research/rag/build_rag.py
 ```
 
-Key options:
-- `--db <path>`: Override output SQLite path (default: `research/rag/forma_print_kb.sqlite`).
-- `--emit-chunks-jsonl`: Opt-in flag to also dump `research/rag/chunks.jsonl` (omitted by default to prevent repo bloat).
-- `--chunks-jsonl <path>`: Override output path when `--emit-chunks-jsonl` is enabled (default: `research/rag/chunks.jsonl`).
-- `--check-size-mb <float>`: Fail if the built SQLite file exceeds `<float>` MiB (default: `2.0`).
-- `--quiet`: Suppress JSON build summary.
+主要选项：
+- `--db <path>`：覆盖输出的 SQLite 路径（默认：`research/rag/forma_print_kb.sqlite`）。
+- `--emit-chunks-jsonl`：可选开关，同时导出 `research/rag/chunks.jsonl`（默认省略，以防仓库膨胀）。
+- `--chunks-jsonl <path>`：在启用 `--emit-chunks-jsonl` 时覆盖输出路径（默认：`research/rag/chunks.jsonl`）。
+- `--check-size-mb <float>`：若构建的 SQLite 文件超过 `<float>` MiB 则失败（默认：`2.0`）。
+- `--quiet`：不输出 JSON 构建摘要。
 
-Builds execute atomically (`<db>.tmp` -> `VACUUM;` -> `PRAGMA integrity_check;` -> size gate -> `os.replace`) with zero volatile timestamps in `kb_manifest`, guaranteeing **bit-identical SHA-256** across repeated builds.
+构建以原子方式执行（`<db>.tmp` -> `VACUUM;` -> `PRAGMA integrity_check;` -> 体积门禁 -> `os.replace`），`kb_manifest` 中不含易变时间戳，从而保证多次构建的 **SHA-256 逐位一致**。
 
-### CLI Retrieval (`query_rag.py`)
+<a id="cli-retrieval-query_ragpy"></a>
+### 命令行检索（`query_rag.py`）
 
 ```bash
 # Exact fault code lookup (punctuation-safe FTS5 sanitization)
@@ -87,8 +94,9 @@ python3 research/rag/query_rag.py --query "overhang support bridging" --domain p
 python3 research/rag/query_rag.py --query "checks.py probe.py" --domain report --top-k 3
 ```
 
-Supported flags: `--query`, `--domain` (`software|manufacturer|paper|report`), `--tech` (`fdm|msla|sla|sls`), `--manufacturer`, `--protocol`, `--category`, `--fault-prefix`, `--top-k` (default `5`), `--db`, `--json`.
+支持的参数：`--query`、`--domain`（`software|manufacturer|paper|report`）、`--tech`（`fdm|msla|sla|sls`）、`--manufacturer`、`--protocol`、`--category`、`--fault-prefix`、`--top-k`（默认 `5`）、`--db`、`--json`。
 
+<a id="python-api"></a>
 ### Python API
 
 ```python
@@ -104,13 +112,14 @@ for hit in resp["results"]:
     print(hit["entity_id"], hit["score"], hit["source_url"])
 ```
 
-**Hybrid Scoring & Safety:**
-1. Query tokens are sanitized and phrase-quoted for FTS5 `MATCH` (`"tok1" OR "tok2"`) so fault codes (`HMS_0700-0100-0002-0002`, `#31208`, `ER18`), operators (`c++`, `AND`, `OR`, `NOT`), and empty/missing queries never raise `sqlite3.OperationalError`.
-2. Candidates are ranked with `0.55 * norm(BM25) + 0.45 * tfidf_cosine + exact_match_bonus` using `chunks_fts` (`porter unicode61`) and `vocab_idf`, achieving `p95 < 100 ms` (typically `10–65 ms`).
+**混合评分与安全性：**
+1. 查询词元会经过清洗，并为 FTS5 `MATCH` 加上短语引号（`"tok1" OR "tok2"`），因此故障码（`HMS_0700-0100-0002-0002`、`#31208`、`ER18`）、运算符（`c++`、`AND`、`OR`、`NOT`）以及空查询或缺失查询都不会抛出 `sqlite3.OperationalError`。
+2. 候选结果使用 `chunks_fts`（`porter unicode61`）和 `vocab_idf`，按 `0.55 * norm(BM25) + 0.45 * tfidf_cosine + exact_match_bonus` 排序，实现 `p95 < 100 ms`（通常为 `10–65 ms`）。
 
 ---
 
-## 5. Automated Validation (`validate_kb.py`)
+<a id="5-automated-validation-validate_kbpy"></a>
+## 5. 自动化验证（`validate_kb.py`）
 
 ```bash
 # Default validation (uses jsonschema if installed, else stdlib fallback)
@@ -126,26 +135,28 @@ python3 research/scripts/validate_kb.py --stdlib-only --json
 python3 research/scripts/validate_kb.py --rebuild-rag
 ```
 
-Validation stages (exits `0` only if all pass):
-1. **Schemas:** Parses and validates all 4 Draft 2020-12 schemas.
-2. **Corpus Invariants:** Validates all `59 + 22 + 49` records, unique IDs, `source_verified == true`, non-empty trimmed strings, uniform `^https?://[^\s]+$` + `urlparse` URLs, and DOI/arXiv citations.
-3. **Secret Scan:** Scans all text files in `research/` for API keys/tokens/UUIDv4 secrets without ever printing matched secret text.
-4. **RAG DB & Repo Isolation:** Verifies `PRAGMA integrity_check`, `kb_manifest` parity, validates **all 448 chunk rows** against `rag_chunks.schema.json` + `content_hash`, checks `< 2 MiB` DB size and zero `.pdf`/`.html` dumps, and verifies Cargo `default-members`, `package.json`, and `.gitignore` isolation.
-5. **RAG Retrieval Suite:** Runs sample queries across all 4 domains, metadata filters, fault codes, diacritics, whitespace/punctuation/empty/missing edge cases, and enforces `p95 < 100 ms`.
+验证阶段（仅当全部通过时退出码为 `0`）：
+1. **Schema：** 解析并校验全部 4 个 Draft 2020-12 schema。
+2. **语料不变量：** 校验全部 `59 + 22 + 49` 条记录、ID 唯一性、`source_verified == true`、非空且已去除首尾空白的字符串、统一的 `^https?://[^\s]+$` + `urlparse` URL，以及 DOI/arXiv 引文。
+3. **密钥扫描：** 扫描 `research/` 下所有文本文件中的 API 密钥/令牌/UUIDv4 密钥，且从不打印匹配到的密钥内容。
+4. **RAG 数据库与仓库隔离：** 验证 `PRAGMA integrity_check`、`kb_manifest` 一致性，依据 `rag_chunks.schema.json` + `content_hash` 校验**全部 448 行分块**，检查数据库体积 `< 2 MiB` 且不含 `.pdf`/`.html` 转储，并验证 Cargo `default-members`、`package.json` 与 `.gitignore` 的隔离配置。
+5. **RAG 检索套件：** 在全部 4 个领域上运行示例查询，覆盖元数据过滤、故障码、变音符号、空白/标点/空/缺失等边界情况，并强制 `p95 < 100 ms`。
 
 ---
 
-## 6. Efficiency Benchmark & Justification Analysis (M3 / R5)
+<a id="6-efficiency-benchmark--justification-analysis-m3--r5"></a>
+## 6. 效率基准与论证分析（M3 / R5）
 
-- **Analysis Report:** [`analysis/efficiency_justification.md`](analysis/efficiency_justification.md) — 4-axis comparison (`Accuracy & Hallucination Mitigation`, `Latency`, `Token & Compute Cost`, `Deterministic Geometry & Printer-API Verification`) vs. frontier LLM guesswork, plus explicit non-replacement architectural boundaries.
-- **Reproducible Benchmark (`bench_efficiency.py`):** Measures binary/KB footprints, `o200k_base` MCP schema & tool-call tokens, CLI DFM/orient/`.3mf`/`.step` `p50`/`p95` latencies, and 18-query RAG compression offline in `tempfile.TemporaryDirectory()`:
+- **分析报告：** [`analysis/efficiency_justification.md`](analysis/efficiency_justification.md) — 从四个维度与前沿 LLM 的凭经验猜测进行对比（`准确性与幻觉缓解`、`延迟`、`Token 与计算成本`、`确定性几何与打印机 API 验证`），并明确说明不可替代的架构边界。
+- **可复现基准（`bench_efficiency.py`）：** 在 `tempfile.TemporaryDirectory()` 中离线测量二进制/知识库体积、`o200k_base` 的 MCP schema 与工具调用 token、CLI 的 DFM/定向/`.3mf`/`.step` 的 `p50`/`p95` 延迟，以及 18 条查询的 RAG 压缩率：
   ```bash
   python3 research/scripts/bench_efficiency.py --json
   ```
 
 ---
 
-## 7. Secret & Environment Hygiene
+<a id="7-secret--environment-hygiene"></a>
+## 7. 密钥与环境卫生
 
-- `.env` and `.env.*` are gitignored in `.gitignore` and must never be read, printed, or committed.
-- All RAG builds, queries, and validation checks run **100% offline** with zero API keys or network calls.
+- `.env` 与 `.env.*` 已在 `.gitignore` 中忽略，绝不可读取、打印或提交。
+- 所有 RAG 构建、查询和验证检查均**完全离线**运行，无需任何 API 密钥，也不发起网络调用。

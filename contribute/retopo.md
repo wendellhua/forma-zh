@@ -1,23 +1,26 @@
-# `forma-retopo`: Curvature-Aligned Quad Retopology Feasibility Note
+<a id="forma-retopo-curvature-aligned-quad-retopology-feasibility-note"></a>
+# `forma-retopo`：曲率对齐的四边形重拓扑可行性说明
 
-- **Status:** Feasibility Note / Deferred
-- **Target:** Opt-in workspace crate (`crates/forma-retopo`, excluded from `default-members`)
-- **Core Impact:** `0 bytes` on core `forma` / `forma.wasm`, `0 tokens` on core `forma-mcp`
-- **Design Review:** Required before implementation (see [`CONTRIBUTING.md`](../CONTRIBUTING.md))
-
----
-
-## 1. What Exists in Core Today
-
-- **Voxel Quad Remesh (`remesh(voxel_size=...)`, `remesh.rs`):** Pure-Rust Surface Nets voxel remesher emitting watertight, manifold **all-quad** meshes (`WT=ok NM=0`) in ~2–15 ms with Taubin smoothing and surface-normal volume calibration. Equivalent to Blender's Voxel Remesh — great for healing dirty imports, fusing overlapping solids, or establishing uniform quad density.
-- **Catmull-Clark Quad Subdivision (`subsurf`)** with crease weights + watertight **Link-Condition QEM Decimation (`decimate`)**.
-- **Not Supported Yet:** Curvature-aligned / edge-flow retopology (Blender's QuadriFlow, Instant Meshes, Exoside Quad Remesher) for organic deformation loops.
+- **状态：** 可行性说明 / 暂缓
+- **目标：** 可选工作区 crate（`crates/forma-retopo`，从 `default-members` 中排除）
+- **核心影响：** 对核心 `forma` / `forma.wasm` 为 `0 bytes`，对核心 `forma-mcp` 为 `0 tokens`
+- **设计评审：** 实现前需设计评审（参见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)）
 
 ---
 
-## 2. Feasibility of a Pure-Rust Field-Aligned Quad Remesher
+<a id="1-what-exists-in-core-today"></a>
+## 1. 核心现有能力
 
-- **Preferred algorithm:** **Instant Meshes** (Jakob et al. 2015 — local Gauss-Seidel relaxation of an extrinsic 4-RoSy orientation field + 4-way position field) fits Forma's zero-heavy-deps pure-Rust architecture far better than QuadriFlow's global min-cost network-flow integer optimization.
-- **Estimated size:** ~1,500–2,500 LOC working (~2.5k–3.5k LOC hardened for strict `WT=ok NM=0`), ~40–90 KB compiled.
-- **Primary engineering risk:** 70%+ of complexity sits in quad extraction (singularities, T-junctions, non-manifold pinches, and sharp-crease preservation).
-- **Recommendation:** Keep out of `forma-core`; if demand for scan/sculpt edge-flow cleanup grows, build and test it as an **opt-in workspace crate (`crates/forma-retopo`)** without risking core watertightness or binary size.
+- **体素四边形重网格化（`remesh(voxel_size=...)`，`remesh.rs`）：** 纯 Rust 的 Surface Nets 体素重网格化器，输出水密、流形的**全四边形**网格（`WT=ok NM=0`），耗时约 2–15 ms，并带有 Taubin 平滑和基于表面法线的体积校准。相当于 Blender 的 Voxel Remesh——适用于修复脏导入模型、融合重叠实体，或建立均匀的四边形密度。
+- **Catmull-Clark 四边形细分（`subsurf`）**，支持折痕权重，以及保持水密的 **Link-Condition QEM 抽稀（`decimate`）**。
+- **尚不支持：** 曲率对齐/边流重拓扑（Blender 的 QuadriFlow、Instant Meshes、Exoside Quad Remesher），用于有机形变的循环边。
+
+---
+
+<a id="2-feasibility-of-a-pure-rust-field-aligned-quad-remesher"></a>
+## 2. 纯 Rust 场对齐四边形重网格化器的可行性
+
+- **首选算法：** **Instant Meshes**（Jakob 等，2015 年——对外在 4-RoSy 方向场和四向位置场进行局部 Gauss-Seidel 松弛），它比 QuadriFlow 的全局最小代价网络流整数优化更契合 Forma 零重依赖的纯 Rust 架构。
+- **预估规模：** 可用版本约 1,500–2,500 LOC（为满足严格的 `WT=ok NM=0` 需加固到约 2.5k–3.5k LOC），编译后约 40–90 KB。
+- **主要工程风险：** 70% 以上的复杂度集中在四边形提取上（奇点、T 型接缝、非流形捏点以及尖锐折痕保持）。
+- **建议：** 不纳入 `forma-core`；若扫描/雕刻模型的边流清理需求增长，则将其构建并测试为可选工作区 crate（`crates/forma-retopo`），以免影响核心水密性或二进制体积。
